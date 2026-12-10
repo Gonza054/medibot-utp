@@ -12,7 +12,6 @@ load_dotenv(override=True)
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
-MODELOS_RESPALDO = [GEMINI_MODEL, "gemini-3.5-flash-lite", "gemini-2.5-flash"]
 
 
 def _get_client() -> genai.Client:
@@ -29,36 +28,36 @@ def _generar_con_respaldo(
     temperature: float = 0.0,
     json_mode: bool = False,
 ) -> str:
-    """Invoca Gemini con fallback automático ante saturación (503/429) o modelo deprecado (404)."""
+    """Invoca Gemini con reintentos automáticos ante límites de cuota (429) o saturación (503)."""
     client = _get_client()
     ultimo_error: Optional[Exception] = None
 
-    modelos_unicos = list(dict.fromkeys(MODELOS_RESPALDO))
-    for modelo in modelos_unicos:
-        config_kwargs: Dict[str, Any] = {
-            "system_instruction": system_instruction,
-            "temperature": temperature,
-        }
-        if json_mode:
-            config_kwargs["response_mime_type"] = "application/json"
-        if "2.5" in modelo:
-            config_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+    config_kwargs: Dict[str, Any] = {
+        "system_instruction": system_instruction,
+        "temperature": temperature,
+    }
+    if json_mode:
+        config_kwargs["response_mime_type"] = "application/json"
 
+    for intento in range(3):
         try:
             response = client.models.generate_content(
-                model=modelo,
+                model=GEMINI_MODEL,
                 contents=contents,
                 config=types.GenerateContentConfig(**config_kwargs),
             )
             return response.text.strip()
         except errors.APIError as exc:
             ultimo_error = exc
-            if exc.code in (404, 429, 500, 503):
-                time.sleep(0.5)
+            if exc.code == 429 and intento < 2:
+                time.sleep(15)
+                continue
+            if exc.code in (500, 503) and intento < 2:
+                time.sleep(2)
                 continue
             raise
 
-    raise RuntimeError(f"Todos los modelos de Gemini están ocupados: {ultimo_error}")
+    raise RuntimeError(f"Error tras reintentos en Gemini: {ultimo_error}")
 
 
 def _formatear_historial(
