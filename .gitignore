@@ -1,7 +1,8 @@
+@"
+.env
 .venv/
-venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
-.env
 data/*.db
+"@ | Out-File -FilePath .gitignore -Encoding utf8
