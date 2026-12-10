@@ -1,0 +1,27 @@
+services:
+  medibot-app:
+    build: .
+    container_name: medibot-streamlit
+    ports:
+      - "8501:8501"
+    env_file:
+      - .env
+    environment:
+      - DB_PATH=/app/data/medibot.db
+      - WAHA_API_URL=http://waha:3000
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      - waha
+    restart: unless-stopped
+
+  waha:
+    image: devlikeapro/waha
+    container_name: medibot-waha
+    ports:
+      - "3000:3000"
+    environment:
+      - WAHA_API_KEY=${WAHA_API_KEY:-medibot123}
+      - WAHA_DASHBOARD_USERNAME=admin
+      - WAHA_DASHBOARD_PASSWORD=admin
+    restart: unless-stopped
