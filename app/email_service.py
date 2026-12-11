@@ -7,31 +7,42 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-SMTP_SERVER = os.getenv("SMTP_SERVER", "smtp.gmail.com")
-SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
-SMTP_USER = os.getenv("SMTP_USER", "")
-SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
-
 
 def enviar_correo_confirmacion(datos_turno: Dict[str, Any]) -> Dict[str, Any]:
     """Envía el correo electrónico de confirmación y recordatorio de cita vía SMTP."""
-    if not SMTP_USER or not SMTP_PASSWORD or "tu_correo" in SMTP_USER:
+    smtp_server = os.getenv("SMTP_SERVER", "smtp.gmail.com")
+    smtp_port = int(os.getenv("SMTP_PORT", "587"))
+    smtp_user = os.getenv("SMTP_USER", "").strip()
+    smtp_password = os.getenv("SMTP_PASSWORD", "").strip()
+
+    if (
+        not smtp_user
+        or not smtp_password
+        or "tu_correo" in smtp_user
+        or "xxxx" in smtp_password
+    ):
         return {
             "ok": False,
             "mensaje": "Credenciales SMTP no configuradas en .env (envío omitido).",
         }
 
-    destinatario = datos_turno["correo"]
-    paciente = datos_turno["paciente"]
-    especialidad = datos_turno["especialidad"]
-    medico = datos_turno["medico"]
-    fecha = datos_turno["fecha"]
-    hora = datos_turno["hora"]
+    destinatario = str(datos_turno.get("correo", "")).strip()
+    if not destinatario or "@" not in destinatario or "sin-correo@" in destinatario:
+        return {
+            "ok": False,
+            "mensaje": "Correo del paciente no válido (envío omitido).",
+        }
+
+    paciente = datos_turno.get("paciente", "Paciente")
+    especialidad = datos_turno.get("especialidad", "")
+    medico = datos_turno.get("medico", "")
+    fecha = datos_turno.get("fecha", "")
+    hora = datos_turno.get("hora", "")
     turno_id = datos_turno.get("turno_id", "N/A")
 
     mensaje = MIMEMultipart("alternative")
     mensaje["Subject"] = f"Confirmación de Turno #{turno_id} - Centro de Salud Integral San Martín"
-    mensaje["From"] = f"MediBot - Centro de Salud <{SMTP_USER}>"
+    mensaje["From"] = f"Centro de Salud San Martín <{smtp_user}>"
     mensaje["To"] = destinatario
 
     cuerpo_html = f"""
@@ -59,21 +70,27 @@ def enviar_correo_confirmacion(datos_turno: Dict[str, Any]) -> Dict[str, Any]:
     mensaje.attach(MIMEText(cuerpo_html, "html", "utf-8"))
 
     try:
-        with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=15) as server:
-            server.ehlo()
-            server.starttls()
-            server.login(SMTP_USER, SMTP_PASSWORD)
-            server.sendmail(SMTP_USER, destinatario, mensaje.as_string())
+        if smtp_port == 465:
+            with smtplib.SMTP_SSL(smtp_server, smtp_port, timeout=15) as server:
+                server.login(smtp_user, smtp_password)
+                server.sendmail(smtp_user, destinatario, mensaje.as_string())
+        else:
+            with smtplib.SMTP(smtp_server, smtp_port, timeout=15) as server:
+                server.ehlo()
+                server.starttls()
+                server.login(smtp_user, smtp_password)
+                server.sendmail(smtp_user, destinatario, mensaje.as_string())
         return {"ok": True, "mensaje": f"Correo enviado a {destinatario}."}
     except Exception as exc:
         return {"ok": False, "mensaje": f"Error al enviar correo SMTP: {exc}"}
 
 
 if __name__ == "__main__":
+    correo_prueba = os.getenv("SMTP_USER", "")
     turno_demo = {
         "turno_id": 101,
         "paciente": "Gonzalo Raya",
-        "correo": SMTP_USER,
+        "correo": correo_prueba,
         "especialidad": "Medicina General",
         "medico": "Dr. Carlos Mendoza",
         "fecha": "2026-12-15",
